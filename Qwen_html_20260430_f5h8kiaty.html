@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>學習角追蹤系統</title>
+  <style>
+    :root {
+      --bg-color: #f4f6f8;
+      --card-bg: #ffffff;
+      --text-main: #333;
+      --shadow: 0 4px 6px rgba(0,0,0,0.08);
+      --radius: 12px;
+      --color-often: #a5d6a7;
+      --color-sometimes: #fff59d;
+      --color-basic: #90caf9;
+      --color-effort: #ef9a9a;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Microsoft JhengHei", "PingFang TC", sans-serif;
+      background: var(--bg-color);
+      margin: 0; padding: 20px;
+      color: var(--text-main);
+    }
+
+    .page { display: none; animation: fadeIn 0.3s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    h1 { text-align: center; margin-bottom: 10px; color: #2c3e50; }
+
+    /* 工具列 */
+    .main-toolbar {
+      display: flex; justify-content: center; gap: 12px; margin-bottom: 20px;
+    }
+    .tool-btn {
+      padding: 10px 18px; border: none; border-radius: 8px;
+      cursor: pointer; font-weight: bold; font-size: 0.95rem; color: white;
+      transition: filter 0.2s, transform 0.1s;
+    }
+    .tool-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .tool-btn.export { background: #00897b; }
+    .tool-btn.clear   { background: #e53935; }
+
+    .grid-container { display: grid; gap: 16px; padding: 10px; }
+    #mainGrid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+    #subGrid  { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+
+    /* 主頁面方塊 */
+    .main-square {
+      background: var(--card-bg); border-radius: var(--radius); padding: 16px 10px;
+      text-align: center; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px;
+      transition: transform 0.2s;
+    }
+    .main-square:hover { transform: translateY(-3px); }
+    .main-square h3 { margin: 0; font-size: 1.3rem; color: #555; }
+
+    .main-btn {
+      padding: 10px 0; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: bold; color: white; font-size: 0.95rem; transition: filter 0.2s;
+    }
+    .main-btn:hover { filter: brightness(1.1); }
+    .btn-lang  { background: #4CAF50; }
+    .btn-puzzle{ background: #2196F3; }
+
+    /* 第二頁面方塊 */
+    .sub-square {
+      position: relative; background: var(--card-bg); border-radius: var(--radius);
+      padding: 12px; box-shadow: var(--shadow); min-height: 110px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      cursor: pointer; transition: background 0.3s ease, transform 0.2s; overflow: visible;
+    }
+    .sub-square:hover { transform: translateY(-3px); box-shadow: 0 6px 10px rgba(0,0,0,0.12); }
+
+    .sub-square textarea {
+      width: 95%; height: 60px; border: 2px dashed #ccc; background: transparent;
+      resize: none; font-size: 0.95rem; text-align: center; font-family: inherit;
+      outline: none; border-radius: 8px; padding: 8px; cursor: text;
+    }
+    .sub-square textarea:focus { border-style: solid; border-color: #666; background: rgba(255,255,255,0.7); }
+
+    /* 選單樣式 */
+    .status-menu {
+      position: absolute; top: calc(100% + 8px); left: 10px; right: 10px;
+      background: #fff; border-radius: 10px; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      z-index: 100; display: none; overflow: hidden; border: 1px solid #eee;
+    }
+    .status-menu.show { display: block; animation: slideDown 0.2s ease; }
+    @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .menu-item { padding: 12px; text-align: center; cursor: pointer; font-size: 0.9rem; transition: background 0.15s; }
+    .menu-item:hover { background: #f5f7fa; }
+    .menu-item:active { background: #e8ecf1; }
+
+    /* 狀態顏色 */
+    .state-often    { background-color: var(--color-often); }
+    .state-sometimes{ background-color: var(--color-sometimes); }
+    .state-basic    { background-color: var(--color-basic); }
+    .state-effort   { background-color: var(--color-effort); }
+
+    /* 第二頁工具列 */
+    .sub-toolbar {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 15px; padding: 0 5px;
+    }
+    .back-btn {
+      padding: 8px 16px; background: #607d8b; color: white; border: none;
+      border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+    }
+    .back-btn:hover { background: #455a64; }
+
+    /* Toast 提示 */
+    #toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #333; color: #fff; padding: 12px 24px; border-radius: 8px;
+      font-size: 0.95rem; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+      z-index: 999; box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    #toast.show { opacity: 1; }
+
+    @media (max-width: 600px) {
+      .grid-container { gap: 12px; }
+      .main-square, .sub-square { padding: 12px 8px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 主頁面 -->
+  <div id="page1" class="page active">
+    <h1>學習進度主頁</h1>
+    <div class="main-toolbar">
+      <button id="exportBtn" class="tool-btn export">📥 匯出資料</button>
+      <button id="clearBtn" class="tool-btn clear">🗑️ 清空資料</button>
+    </div>
+    <div class="grid-container" id="mainGrid"></div>
+  </div>
+
+  <!-- 第二頁面 -->
+  <div id="page2" class="page">
+    <div class="sub-toolbar">
+      <button class="back-btn" id="backBtn">← 返回主頁</button>
+      <h2 id="subPageTitle" style="margin:0;">項目設定</h2>
+      <div style="width: 90px;"></div>
+    </div>
+    <div class="grid-container" id="subGrid"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // 頁面元素
+      const page1 = document.getElementById('page1');
+      const page2 = document.getElementById('page2');
+      const mainGrid = document.getElementById('mainGrid');
+      const subGrid = document.getElementById('subGrid');
+      const backBtn = document.getElementById('backBtn');
+      const pageTitle = document.getElementById('subPageTitle');
+      const exportBtn = document.getElementById('exportBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const toastEl = document.getElementById('toast');
+
+      // 核心狀態與儲存
+      let activeSquareId = null;
+      let activeCorner = null;
+      let appData = JSON.parse(localStorage.getItem('learningAppData_v2') || '{}');
+
+      // 取得或初始化特定方塊的資料結構
+      function getSquareData(sid, corner) {
+        const key = `${sid}_${corner}`;
+        if (!appData[key]) {
+          appData[key] = {
+            texts: Array(12).fill(''),
+            colors: Array(12).fill(null),
+            records: []
+          };
+        }
+        return { key, data: appData[key] };
+      }
+
+      function saveAppData() {
+        localStorage.setItem('learningAppData_v2', JSON.stringify(appData));
+      }
+
+      // 1. 生成主頁面 1-22 方塊
+      for (let i = 1; i <= 22; i++) {
+        const square = document.createElement('div');
+        square.className = 'main-square';
+        square.innerHTML = `
+          <h3>${i}</h3>
+          <button class="main-btn btn-lang" data-corner="語文角">語文角</button>
+          <button class="main-btn btn-puzzle" data-corner="益智角">益智角</button>
+        `;
+        mainGrid.appendChild(square);
+      }
+
+      // 2. 主頁面按鈕點擊事件 (進入第二頁面並載入獨立資料)
+      mainGrid.addEventListener('click', (e) => {
+        if (e.target.classList.contains('main-btn')) {
+          const squareEl = e.target.closest('.main-square');
+          activeSquareId = squareEl.querySelector('h3').textContent;
+          activeCorner = e.target.dataset.corner;
+          
+          pageTitle.textContent = `${activeSquareId}號 - ${activeCorner}`;
+          page1.classList.remove('active');
+          page2.classList.add('active');
+          loadSubGrid(activeSquareId, activeCorner);
+        }
+      });
+
+      // 3. 載入第二頁面方塊 (資料隔離核心)
+      function loadSubGrid(sid, corner) {
+        const { data } = getSquareData(sid, corner);
+        subGrid.innerHTML = '';
+        
+        for (let i = 0; i < 12; i++) {
+          const sq = document.createElement('div');
+          // 套用已儲存的顏色狀態
+          const colorClass = data.colors[i] ? `state-${data.colors[i]}` : '';
+          sq.className = `sub-square ${colorClass}`;
+          sq.dataset.index = i;
+          
+          sq.innerHTML = `
+            <textarea placeholder="輸入項目內容...">${data.texts[i] || ''}</textarea>
+            <div class="status-menu">
+              <div class="menu-item" data-state="often">經常做到</div>
+              <div class="menu-item" data-state="sometimes">間中做到</div>
+              <div class="menu-item" data-state="basic">基本達到</div>
+              <div class="menu-item" data-state="effort">尚需努力</div>
+            </div>
+          `;
+          subGrid.appendChild(sq);
+        }
+        closeAllMenus();
+      }
+
+      // 4. 第二頁面互動邏輯
+      subGrid.addEventListener('click', (e) => {
+        // 點擊選單選項 -> 記錄並變色
+        if (e.target.classList.contains('menu-item')) {
+          const sq = e.target.closest('.sub-square');
+          const idx = parseInt(sq.dataset.index);
+          const state = e.target.dataset.state;
+          const text = sq.querySelector('textarea').value;
+
+          const { data } = getSquareData(activeSquareId, activeCorner);
+          
+          // 更新當前狀態
+          data.colors[idx] = state;
+          data.texts[idx] = text.trim() || '(空白)';
+
+          // 寫入獨立紀錄 (不覆蓋歷史)
+          const now = new Date();
+          data.records.push({
+            squareId: activeSquareId,
+            corner: activeCorner,
+            blockIndex: idx + 1,
+            text: data.texts[idx],
+            option: e.target.textContent,
+            date: now.toLocaleDateString('zh-TW'),
+            time: now.toLocaleTimeString('zh-TW', { hour12: false })
+          });
+
+          saveAppData();
+
+          // 更新 UI
+          sq.classList.remove('state-often', 'state-sometimes', 'state-basic', 'state-effort');
+          sq.classList.add(`state-${state}`);
+          
+          closeAllMenus();
+          showToast(`已記錄 ${activeSquareId}號 ${activeCorner} - ${e.target.textContent}`);
+          return;
+        }
+
+        // 點擊方塊本體 -> 顯示選單
+        if (e.target.closest('.sub-square') && !e.target.closest('textarea')) {
+          const sq = e.target.closest('.sub-square');
+          const menu = sq.querySelector('.status-menu');
+          closeAllMenus();
+          if (!menu.classList.contains('show')) menu.classList.add('show');
+        }
+      });
+
+      // 即時同步文字輸入 (避免未儲存就離開)
+      subGrid.addEventListener('input', (e) => {
+        if (e.target.tagName === 'TEXTAREA' && activeSquareId) {
+          const sq = e.target.closest('.sub-square');
+          const idx = parseInt(sq.dataset.index);
+          const { data } = getSquareData(activeSquareId, activeCorner);
+          data.texts[idx] = e.target.value;
+          saveAppData();
+        }
+      });
+
+      // 5. 返回按鈕
+      backBtn.addEventListener('click', () => {
+        page2.classList.remove('active');
+        page1.classList.add('active');
+        closeAllMenus();
+      });
+
+      // 6. 點擊外部關閉選單
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.sub-square')) closeAllMenus();
+      });
+
+      // 7. 匯出資料功能 (分類匯出為 CSV/Excel 兼容格式)
+      exportBtn.addEventListener('click', () => {
+        const allRecords = Object.values(appData).flatMap(d => d.records);
+        if (allRecords.length === 0) {
+          showToast('目前尚無記錄資料');
+          return;
+        }
+
+        const headers = ['方塊編號', '角別', '項目編號', '項目內容', '點選選項', '記錄日期', '記錄時間'];
+        
+        const langData = allRecords.filter(r => r.corner === '語文角')
+          .map(r => [r.squareId, r.corner, r.blockIndex, r.text, r.option, r.date, r.time]);
+        const puzzleData = allRecords.filter(r => r.corner === '益智角')
+          .map(r => [r.squareId, r.corner, r.blockIndex, r.text, r.option, r.date, r.time]);
+
+        downloadCSV('語文角_學習記錄.csv', headers, langData);
+        setTimeout(() => downloadCSV('益智角_學習記錄.csv', headers, puzzleData), 400);
+        showToast('正在匯出分類資料 (Excel 可直接開啟)');
+      });
+
+      // 8. 清空資料功能
+      clearBtn.addEventListener('click', () => {
+        if (confirm('確定要清空所有方塊的記錄與設定嗎？\n此操作將刪除所有歷史紀錄且無法復原。')) {
+          appData = {};
+          localStorage.removeItem('learningAppData_v2');
+          if (page2.classList.contains('active')) loadSubGrid(activeSquareId, activeCorner);
+          showToast('所有資料已清空');
+        }
+      });
+
+      // 輔助函式：關閉所有選單
+      function closeAllMenus() {
+        document.querySelectorAll('.status-menu.show').forEach(m => m.classList.remove('show'));
+      }
+
+      // 輔助函式：產生並下載 CSV
+      function downloadCSV(filename, headers, rows) {
+        if (rows.length === 0) return; // 若該角別無資料則不產生空檔
+        let csv = '\uFEFF' + headers.map(h => `"${h}"`).join(',') + '\n';
+        rows.forEach(row => {
+          csv += row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',') + '\n';
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }
+
+      // 輔助函式：提示框
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        setTimeout(() => toastEl.classList.remove('show'), 2000);
+      }
+    });
+  </script>
+</body>
+</html>
